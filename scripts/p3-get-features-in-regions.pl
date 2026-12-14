@@ -83,12 +83,26 @@ while (! eof $ih) {
     # There is no way to do an OR in the data API, so we process one input record at a time.
     my @line = P3Utils::get_fields($ih);
     my ($genomeID, $contigID, $start, $end) = P3Utils::get_cols(\@line, $keyCols);
-    # A feature overlaps if it starts on or before our end point and ends on or after our start point.
+    # A feature overlaps if its start or end is between our start and end points. We need two queries to capture all overlaps.
+    print STDERR "Processing genome $genomeID, contig $contigID, start $start, end $end\n";
     my @filter = (@$filterList, ['eq', 'genome_id', $genomeID], ['eq', 'sequence_id', $contigID],
-            ['le', 'start', $end], ['ge', 'end', $start]);
+            ['le', 'start', $end], ['ge', 'start', $start]);
     my $resultList = P3Utils::get_data($p3, feature => \@filter, $selectList);
-    # Print the features found (if any).
+    print STDERR "Found " . scalar(@$resultList) . " features\n";
+    @filter = (@$filterList, ['eq', 'genome_id', $genomeID], ['eq', 'sequence_id', $contigID],
+            ['le', 'end', $end], ['ge', 'end', $start]);
+    my $resultList2 = P3Utils::get_data($p3, feature => \@filter, $selectList);
+    print STDERR "Found " . scalar(@$resultList2) . " features\n";
+    # Print the features found (if any), and save their IDs to avoid duplicates.
+    my %fids;
     for my $result (@$resultList) {
+        $fids{$result->[0]} = 1;
         P3Utils::print_cols([@line, @$result]);
     }
+    for my $result (@$resultList2) {
+        if (! $fids{$result->[0]}) {
+            P3Utils::print_cols([@line, @$result]);
+        }
+    }
 }
+
